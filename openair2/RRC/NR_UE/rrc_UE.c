@@ -52,6 +52,10 @@
 #include "openair2/SDAP/nr_sdap/nr_sdap.h"
 #include "openair2/SDAP/nr_sdap/nr_sdap_entity.h"
 
+#include <stdatomic.h>
+
+static atomic_uint mib_success_count = 0;
+
 static NR_UE_RRC_INST_t *NR_UE_rrc_inst[MAX_NUM_NR_UE_INST] = {0};
 /* NAS Attach request with IMSI */
 static const char nr_nas_attach_req_imsi_dummy_NSA_case[] = {
@@ -2051,6 +2055,8 @@ static void nr_rrc_ue_decode_NR_BCCH_BCH_Message(NR_UE_RRC_INST_t *rrc,
     get_sib = check_si_status(SI_info);
   }
   if (bcch_message->message.present == NR_BCCH_BCH_MessageType_PR_mib) {
+    unsigned int mib_count = atomic_fetch_add(&mib_success_count, 1) + 1;
+    RRCLOG_I("[COUNTER] MIB = %u\n", mib_count);
     nr_mac_rrc_message_t rrc_msg = {0};
     rrc_msg.payload_type = NR_MAC_RRC_CONFIG_MIB;
     nr_mac_rrc_config_mib_t *config_mib = &rrc_msg.payload.config_mib;

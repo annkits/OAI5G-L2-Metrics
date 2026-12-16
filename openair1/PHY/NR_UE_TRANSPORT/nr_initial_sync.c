@@ -22,6 +22,11 @@
 #include "nr-uesoftmodem.h"
 #include "nfapi/open-nFAPI/nfapi/public_inc/fapi_nr_ue_interface.h"
 
+#include <stdatomic.h>
+
+static atomic_uint pss_success_count = 0;
+static atomic_uint sss_success_count = 0;
+
 //#define DEBUG_INITIAL_SYNCH
 #define DUMP_PBCH_CH_ESTIMATES 0
 
@@ -224,11 +229,14 @@ bool nr_search_ssb_common(nr_ssb_search_params_t *params)
     if (!pss_res->success)
       continue;
 
+    unsigned int pss_count = atomic_fetch_add(&pss_success_count, 1) + 1;
+
     int freq_offset_pss = pss_res->freq_offset;
     int sync_pos = pss_res->pos;
 
     const int ssb_time_offset = sync_pos - params->nb_prefix_samples;
 
+    LOG_I(PHY, "[COUNTER] PSS = %u\n", pss_count);
 #ifdef DEBUG_INITIAL_SYNCH
     LOG_I(PHY, "Initial sync : Estimated PSS position %d, Nid2 %d, ssb time offset %d\n", sync_pos, p, ssb_time_offset);
 #endif
@@ -271,6 +279,12 @@ bool nr_search_ssb_common(nr_ssb_search_params_t *params)
     if (!params->sss_res.success || params->sss_res.nid_cell < 0) {
       continue;
     }
+
+    unsigned int sss_count = atomic_fetch_add(&sss_success_count, 1) + 1;
+    LOG_I(PHY, "[COUNTER] SSS = %u\n", sss_count);
+#ifdef DEBUG_INITIAL_SYNCH
+    LOG_I(PHY, "Initial sync : SSS detected, CellId %d\n", params->sss_res.nid_cell);
+#endif
 
     params->pss_res = *pss_res;
     return true;
@@ -356,15 +370,6 @@ static void nr_scan_ssb(void *arg)
     ssbInfo->ssbOffset = search_params.pss_res.pos - search_params.nb_prefix_samples;
     ssbInfo->nidCell = search_params.sss_res.nid_cell;
 
-#ifdef DEBUG_INITIAL_SYNCH
-    LOG_I(PHY,
-          "TDD Normal prefix: sss detection result; %d, CellId %d metric %d, phase %d, measured offset %d\n",
-          ssbInfo->syncRes.cell_detected,
-          ssbInfo->nidCell,
-          sss_metric,
-          sss_phase,
-          ssbInfo->syncRes.rx_offset);
-#endif
     ssbInfo->freqOffset += search_params.pss_res.freq_offset + search_params.sss_res.freq_offset;
 
     if (ssbInfo->syncRes.cell_detected) { // we got sss channel
