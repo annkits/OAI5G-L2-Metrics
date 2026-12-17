@@ -13,6 +13,10 @@
 *
 ************************************************************************/
 
+#include "nr_transport_proto_ue.h"
+#include "PHY/NR_REFSIG/pss_nr.h"
+#include "common/utils/l2_counters/ue_sync_counters.h"
+#include <stdatomic.h>
 #include <stdio.h>
 #include <assert.h>
 #include <errno.h>
@@ -61,6 +65,68 @@ static void init_context_sss_nr(int N_ID_2, int start_nid1, int nb_nid1, int16_t
     int m1 = N_ID_1 % 112;
     for (int n = 0; n < LENGTH_SSS_NR; n++)
       d_sss[i][n] = (1 - 2 * x0[(n + m0) % LENGTH_SSS_NR]) * (1 - 2 * x1[(n + m1) % LENGTH_SSS_NR]);
+  }
+}
+
+static atomic_uint pss_success_count = 0;
+static atomic_uint sss_success_count = 0;
+
+void nr_count_pss(void)
+{
+  unsigned int pss_count = atomic_fetch_add(&pss_success_count, 1) + 1;
+  l2c_add(ue_sync_counters.pss, 1);
+  LOG_I(PHY, "[COUNTER] PSS = %u\n", pss_count);
+}
+
+void nr_count_sss(void)
+{
+  unsigned int sss_count = atomic_fetch_add(&sss_success_count, 1) + 1;
+  l2c_add(ue_sync_counters.sss, 1);
+  LOG_I(PHY, "[COUNTER] SSS = %u\n", sss_count);
+}
+
+// Check the known serving-cell sequence at its scheduled SSB position.
+void nr_track_sync_signal(const NR_DL_FRAME_PARMS *fp, const c16_t rx[][fp->samples_per_slot_wCP], int symbol, bool is_pss)
+{
+  const int nid2 = fp->Nid_cell % 3;
+  int16_t ref[1][LENGTH_SSS_NR];
+  if (is_pss)
+    generate_pss_nr(nid2, ref[0]);
+  else
+    init_context_sss_nr(nid2, fp->Nid_cell / 3, 1, ref);
+
+  const int start = fp->first_carrier_offset + fp->ssb_start_subcarrier + PSS_SSS_SUB_CARRIER_START;
+  // Residual timing error rotates phase across the SSB. Also correlate short
+  // groups so that opposite phases cannot cancel across the entire sequence.
+  const int group_size = 16;
+  double correlation = 0;
+  double group_power = 0;
+  double energy = 0;
+  for (int ant = 0; ant < fp->nb_antennas_rx; ant++) {
+    double re = 0, im = 0;
+    for (int first = 0; first < LENGTH_SSS_NR; first += group_size) {
+      const int count = min(group_size, LENGTH_SSS_NR - first);
+      double group_re = 0, group_im = 0;
+      for (int i = first; i < first + count; i++) {
+        const c16_t v = rx[ant][symbol * fp->ofdm_symbol_size + (start + i) % fp->ofdm_symbol_size];
+        group_re += ref[0][i] * v.r;
+        group_im += ref[0][i] * v.i;
+        energy += (double)v.r * v.r + (double)v.i * v.i;
+      }
+      group_power += (group_re * group_re + group_im * group_im) / count;
+      re += group_re;
+      im += group_im;
+    }
+    correlation += re * re + im * im;
+  }
+
+  // Noise contributes about 1/127 of the energy to the full match and 8/127
+  // to the grouped match. Use a stricter threshold for the latter.
+  if (correlation > 0.1 * LENGTH_SSS_NR * energy || group_power > 0.25 * energy) {
+    if (is_pss)
+      nr_count_pss();
+    else
+      nr_count_sss();
   }
 }
 

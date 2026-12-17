@@ -52,6 +52,7 @@
 #include "openair2/SDAP/nr_sdap/nr_sdap.h"
 #include "openair2/SDAP/nr_sdap/nr_sdap_entity.h"
 
+#include "common/utils/l2_counters/ue_sync_counters.h"
 #include <stdatomic.h>
 
 static atomic_uint mib_success_count = 0;
@@ -2056,6 +2057,7 @@ static void nr_rrc_ue_decode_NR_BCCH_BCH_Message(NR_UE_RRC_INST_t *rrc,
   }
   if (bcch_message->message.present == NR_BCCH_BCH_MessageType_PR_mib) {
     unsigned int mib_count = atomic_fetch_add(&mib_success_count, 1) + 1;
+    l2c_add(ue_sync_counters.mib, 1);
     RRCLOG_I("[COUNTER] MIB = %u\n", mib_count);
     nr_mac_rrc_message_t rrc_msg = {0};
     rrc_msg.payload_type = NR_MAC_RRC_CONFIG_MIB;

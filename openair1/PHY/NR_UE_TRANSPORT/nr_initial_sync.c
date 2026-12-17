@@ -22,11 +22,6 @@
 #include "nr-uesoftmodem.h"
 #include "nfapi/open-nFAPI/nfapi/public_inc/fapi_nr_ue_interface.h"
 
-#include <stdatomic.h>
-
-static atomic_uint pss_success_count = 0;
-static atomic_uint sss_success_count = 0;
-
 //#define DEBUG_INITIAL_SYNCH
 #define DUMP_PBCH_CH_ESTIMATES 0
 
@@ -229,14 +224,13 @@ bool nr_search_ssb_common(nr_ssb_search_params_t *params)
     if (!pss_res->success)
       continue;
 
-    unsigned int pss_count = atomic_fetch_add(&pss_success_count, 1) + 1;
+    nr_count_pss();
 
     int freq_offset_pss = pss_res->freq_offset;
     int sync_pos = pss_res->pos;
 
     const int ssb_time_offset = sync_pos - params->nb_prefix_samples;
 
-    LOG_I(PHY, "[COUNTER] PSS = %u\n", pss_count);
 #ifdef DEBUG_INITIAL_SYNCH
     LOG_I(PHY, "Initial sync : Estimated PSS position %d, Nid2 %d, ssb time offset %d\n", sync_pos, p, ssb_time_offset);
 #endif
@@ -280,8 +274,7 @@ bool nr_search_ssb_common(nr_ssb_search_params_t *params)
       continue;
     }
 
-    unsigned int sss_count = atomic_fetch_add(&sss_success_count, 1) + 1;
-    LOG_I(PHY, "[COUNTER] SSS = %u\n", sss_count);
+    nr_count_sss();
 #ifdef DEBUG_INITIAL_SYNCH
     LOG_I(PHY, "Initial sync : SSS detected, CellId %d\n", params->sss_res.nid_cell);
 #endif

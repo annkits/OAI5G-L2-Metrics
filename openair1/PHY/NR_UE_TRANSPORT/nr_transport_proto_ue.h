@@ -166,6 +166,10 @@ double nr_ue_pbch_freq_offset(const NR_DL_FRAME_PARMS *frame_parms,
 @param n_frames
   @param sa current running mode
 */
+void nr_count_pss(void);
+void nr_count_sss(void);
+void nr_track_sync_signal(const NR_DL_FRAME_PARMS *fp, const c16_t rx[][fp->samples_per_slot_wCP], int symbol, bool is_pss);
+
 nr_initial_sync_t nr_initial_sync(UE_nr_rxtx_proc_t *proc,
                                   PHY_VARS_NR_UE *phy_vars_ue,
                                   int n_frames,

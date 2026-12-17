@@ -3,6 +3,7 @@
  */
 
 //#include "defs.h"
+#include "common/utils/l2_counters/ue_sync_counters.h"
 #include "mac_proto.h"
 #include "radio/COMMON/common_lib.h"
 #include "assertions.h"
@@ -124,6 +125,14 @@ static void nr_ue_mac_counters_init(NR_UE_MAC_INST_t *mac)
   c->dl_rx_bytes = l2c_counter_create(reg, group, "dl_rx_bytes", L2C_COUNTER);
   c->ul_tx_bytes = l2c_counter_create(reg, group, "ul_tx_bytes", L2C_COUNTER);
   AssertFatal(c->dl_rx_bytes && c->ul_tx_bytes, "cannot create MAC L2 counters\n");
+
+  // Register once before reception starts, even if several MAC instances share the UE registry.
+  if (!ue_sync_counters.pss) {
+    ue_sync_counters.pss = l2c_counter_create(reg, "phy", "pss_count", L2C_COUNTER);
+    ue_sync_counters.sss = l2c_counter_create(reg, "phy", "sss_count", L2C_COUNTER);
+    ue_sync_counters.mib = l2c_counter_create(reg, "rrc", "mib_count", L2C_COUNTER);
+    AssertFatal(ue_sync_counters.pss && ue_sync_counters.sss && ue_sync_counters.mib, "cannot create UE sync counters\n");
+  }
 }
 
 NR_UE_MAC_INST_t *nr_l2_init_ue(int instance_id, int numerology)

@@ -962,7 +962,13 @@ int nr_process_pbch_symbol(PHY_VARS_NR_UE *ue,
   __attribute__((aligned(32))) c16_t rxdataF[fp->nb_antennas_rx][fp->ofdm_symbol_size];
   {
     __attribute__((aligned(32))) c16_t tmp[fp->nb_antennas_rx][fp->samples_per_slot_wCP];
+    // The second PBCH symbol shares its FFT with SSS. PSS is two symbols earlier.
+    const bool has_sss = symbol >= 2 && (symbIdxInFrame == startPbchSymb + 1 || symbIdxInFrame == startPbchSymbHf + 1);
+    if (has_sss && nr_slot_fep(ue, fp, proc->nr_slot_rx, symbol - 2, tmp, link_type_dl, 0, ue->common_vars.rxdata) == 0)
+      nr_track_sync_signal(fp, tmp, symbol - 2, true);
     nr_slot_fep(ue, fp, proc->nr_slot_rx, symbol, tmp, link_type_dl, 0, ue->common_vars.rxdata);
+    if (has_sss)
+      nr_track_sync_signal(fp, tmp, symbol, false);
     for (int aarx = 0; aarx < fp->nb_antennas_rx; aarx++) {
       memcpy(rxdataF[aarx], tmp[aarx] + symbol * fp->ofdm_symbol_size, sizeof(c16_t) * fp->ofdm_symbol_size);
     }
